@@ -41,6 +41,8 @@ let relayUrl = "";
 beforeEach(async () => {
   vi.clearAllMocks();
   registerSshRelay();
+  // The echo host listens on loopback, which the relay refuses by default.
+  process.env.TERMIX_SSH_RELAY_ALLOW_LOOPBACK = "true";
 
   echo = net.createServer((socket) => {
     // The relay may reset a host connection it is done with.
@@ -69,6 +71,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  delete process.env.TERMIX_SSH_RELAY_ALLOW_LOOPBACK;
   wss.close();
   await new Promise((resolve) => relayServer.close(resolve));
   await new Promise((resolve) => echo.close(resolve));
@@ -149,6 +152,25 @@ describe("ssh relay", () => {
       reason: "Host not found or access denied",
     });
     expect(mocks.openSshTransport).not.toHaveBeenCalled();
+  });
+
+  it("refuses a host on this server's loopback unless allowed", async () => {
+    delete process.env.TERMIX_SSH_RELAY_ALLOW_LOOPBACK;
+    const connected = vi.fn();
+    echo.on("connection", connected);
+    const { closed } = await open("?hostId=5");
+    expect((await closed).code).toBe(1000);
+    expect(connected).not.toHaveBeenCalled();
+  });
+
+  it("refuses a cloud metadata address", async () => {
+    mocks.resolveHostById.mockResolvedValue({
+      id: 5,
+      ip: "169.254.169.254",
+      port: 80,
+    });
+    const { closed } = await open("?hostId=5");
+    expect((await closed).code).toBe(1000);
   });
 
   it("needs a host id", async () => {

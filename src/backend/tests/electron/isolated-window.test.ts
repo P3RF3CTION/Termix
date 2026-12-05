@@ -80,9 +80,18 @@ describe("isolated windows", () => {
       disableBlinkFeatures: "Auxclick",
     });
   });
-  it("uses a caller-supplied partition when given one", async () => {
+  it("keeps a caller-supplied partition in the isolated namespace", async () => {
     await manager.open({ url: "https://service.test", partition: "fixed" });
-    expect(fromPartition.mock.calls[0][0]).toBe("fixed");
+    expect(fromPartition.mock.calls[0][0]).toBe("isolated-window-named-fixed");
+  });
+  it("never hands out the main window's or another persistent session", async () => {
+    for (const partition of ["persist:termix", "persist:other", "../x", ""]) {
+      await manager.open({ url: "https://service.test", partition });
+    }
+    for (const [name] of fromPartition.mock.calls) {
+      expect(name).toMatch(/^isolated-window-/);
+      expect(name).not.toContain("persist:");
+    }
   });
   it("rejects non-web destinations before creating a session", async () => {
     for (const url of [

@@ -1789,6 +1789,19 @@ router.post(
         });
       }
 
+      // A role also carries the hosts and credentials shared with it, which
+      // the permission check above doesn't see. A delegated role manager
+      // joining a role themselves would pick those up, so only an admin may.
+      if (
+        targetUserId === currentUserId &&
+        !(await permissionManager.isAdmin(currentUserId))
+      ) {
+        return res.status(403).json({
+          error: "You can't assign a role to yourself",
+          code: "SELF_ASSIGNMENT",
+        });
+      }
+
       const existing = await createCurrentRoleRepository().findUserRole(
         targetUserId,
         roleId,

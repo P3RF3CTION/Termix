@@ -18,6 +18,27 @@ import { openSshTransport } from "./connect/transport.js";
 import type { MutableConnectConfig, SshConnectHost } from "./connect/types.js";
 import { sshLogger } from "../utils/logger.js";
 import { registerCoreWsRoute } from "../plugins/ws.js";
+import { resolveHostForSshConnect } from "./ssh-dns.js";
+import {
+  isLoopbackAddress,
+  isMetadataAddress,
+} from "../utils/safe-outbound-fetch.js";
+
+/**
+ * Whether the relay may open a raw TCP connection from this server to the
+ * address. Unlike an SSH session, the relay carries any bytes the caller
+ * sends, so a host pointed at this machine itself would reach its loopback
+ * services (the backend's own HTTP port behind nginx, databases, plugin
+ * ports) and a cloud metadata service. Those stay closed unless the operator
+ * opts in.
+ */
+function relayTargetAllowed(address: string): boolean {
+  if (isMetadataAddress(address)) return false;
+  if (isLoopbackAddress(address)) {
+    return process.env.TERMIX_SSH_RELAY_ALLOW_LOOPBACK === "true";
+  }
+  return true;
+}
 
 const MAX_RELAYS_PER_USER = 100;
 const open = new Map<string, number>();
@@ -92,10 +113,19 @@ async function handleRelay(
     jumpEnd = () => jumpClient?.end();
     stream = (config.sock as Duplex | undefined) ?? null;
     if (!stream) {
-      stream = net.connect({
-        host: String(config.host),
-        port: Number(config.port),
-      });
+      const { host: address } = await resolveHostForSshConnect(
+        String(config.host),
+      );
+      if (!relayTargetAllowed(address)) {
+        sshLogger.warn("A relay to a local or metadata address was refused", {
+          operation: "ssh_relay_refused",
+          hostId: syncId ? undefined : hostId,
+          syncId,
+        });
+        finish();
+        return;
+      }
+      stream = net.connect({ host: address, port: Number(config.port) });
     }
     stream.once("error", finish);
     stream.once("close", finish);

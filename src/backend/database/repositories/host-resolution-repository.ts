@@ -18,6 +18,7 @@ export interface HostUpdateStateRecord {
   authType: string;
   parentHostId: number | null;
   folder: string | null;
+  jumpHosts: string | null;
 }
 export interface HostListAccessEntry {
   hostId: number;
@@ -142,6 +143,7 @@ export class HostResolutionRepository {
         authType: hosts.authType,
         parentHostId: hosts.parentHostId,
         folder: hosts.folder,
+        jumpHosts: hosts.jumpHosts,
       })
       .from(hosts)
       .where(eq(hosts.id, hostId))

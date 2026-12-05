@@ -823,6 +823,15 @@ describe("contributes.http.legacyRedirects", () => {
     expect(errors).toMatch(/status must be 307 or 308/);
     expect(errors).toMatch(/extra/);
   });
+
+  it("refuses dot segments that would climb out of the plugin's URL", () => {
+    expect(
+      withRedirects([{ from: "/old/callback", to: "/../../users" }]).join(),
+    ).toMatch(/to must be a path/);
+    expect(
+      withRedirects([{ from: "/old/../assets", to: "/x" }]).join(),
+    ).toMatch(/from must be an absolute path/);
+  });
 });
 
 describe("contributes.http.adminImpersonation", () => {

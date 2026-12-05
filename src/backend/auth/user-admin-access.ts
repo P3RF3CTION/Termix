@@ -22,17 +22,23 @@ export function actorHas(
 
 /**
  * Whether the caller may change this account. Admins may change anyone.
- * Someone holding only a delegated permission never touches an admin, so a
- * helpdesk role can't reset an admin's password and take over.
+ * Someone holding only a delegated permission never touches an admin, nor an
+ * account that holds a permission the caller lacks, so a helpdesk role can't
+ * reset the password of a colleague with more rights and take over.
  */
 export async function canManageAccount(
   actorId: string | undefined,
-  target: { isAdmin: boolean },
+  target: { id: string; isAdmin: boolean },
   permission: string = USERS_MANAGE,
 ): Promise<boolean> {
   if (!actorId) return false;
   const permissions = PermissionManager.getInstance();
   if (await permissions.isAdmin(actorId)) return true;
   if (target.isAdmin) return false;
-  return permissions.hasPermission(actorId, permission);
+  if (!(await permissions.hasPermission(actorId, permission))) return false;
+  if (target.id === actorId) return true;
+  for (const held of await permissions.getUserPermissions(target.id)) {
+    if (!(await permissions.hasPermission(actorId, held))) return false;
+  }
+  return true;
 }

@@ -15,6 +15,23 @@ function isolatedUrl(value) {
 }
 
 /**
+ * The session partition for an isolated window. A caller may name one so two
+ * of its windows share cookies, but the name always lands in the isolated
+ * namespace and never carries "persist:", so it can't select the main
+ * window's session (persist:termix) or any other app session and inherit its
+ * cookies, request hooks and permission handlers.
+ */
+function isolatedPartition(requested) {
+  if (
+    typeof requested === "string" &&
+    /^[A-Za-z0-9_-]{1,64}$/.test(requested)
+  ) {
+    return `isolated-window-named-${requested}`;
+  }
+  return `isolated-window-${randomUUID()}`;
+}
+
+/**
  * Opens a BrowserWindow in its own non-persistent session, isolated from the
  * main Termix window's cookies and storage. Used for any URL a plugin wants
  * shown without sharing Termix's own session (a tunnelled or direct host web
@@ -34,7 +51,7 @@ function createIsolatedWindows({ BrowserWindow, session, getMainWindow }) {
     }
     const url = isolatedUrl(options.url);
     const isolated = session.fromPartition(
-      options.partition || `isolated-window-${randomUUID()}`,
+      isolatedPartition(options.partition),
       { cache: false },
     );
     isolated.setPermissionRequestHandler((_contents, _permission, callback) =>

@@ -723,6 +723,8 @@ function getTempRoot() {
 
 function sanitizeFileName(fileName) {
   const baseName = path.basename(String(fileName || "file"));
+  // "." and ".." survive basename() and would climb out of the folder.
+  if (baseName === "." || baseName === "..") return "file";
   return baseName.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "file";
 }
 
@@ -2056,11 +2058,18 @@ ipc.handle("create-temp-folder", async (_event, folderData) => {
     for (const file of folderData?.files || []) {
       const relativePath = String(file.relativePath || "")
         .split(/[\\/]+/)
+        .filter((segment) => segment && segment !== "." && segment !== "..")
         .map(sanitizeFileName)
-        .filter(Boolean)
         .join(path.sep);
       if (!relativePath) continue;
       const targetPath = path.join(folderPath, relativePath);
+      if (
+        !path
+          .resolve(targetPath)
+          .startsWith(path.resolve(folderPath) + path.sep)
+      ) {
+        continue;
+      }
       fs.mkdirSync(path.dirname(targetPath), { recursive: true });
       fs.writeFileSync(
         targetPath,

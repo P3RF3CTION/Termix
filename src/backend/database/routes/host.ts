@@ -1127,6 +1127,27 @@ router.put(
         for (const field of OWNER_PRIVATE_AUTH_FIELDS.ssh) {
           delete sshDataObj[field];
         }
+
+        // The jump chain is resolved as the owner, with the owner's logins,
+        // so a hop the editor adds must be one they can already connect to.
+        // Otherwise an editor could route through the owner's unshared
+        // bastions into networks they were never given.
+        if (Array.isArray(hostData.jumpHosts)) {
+          const storedHopIds = new Set(jumpHostIds(hostRecord.jumpHosts));
+          for (const hopId of jumpHostIds(hostData.jumpHosts)) {
+            if (storedHopIds.has(hopId)) continue;
+            const hopAccess = await permissionManager.canAccessHost(
+              userId,
+              hopId,
+              "connect",
+            );
+            if (!hopAccess.hasAccess) {
+              return res.status(403).json({
+                error: "You can only add jump hosts you can connect to",
+              });
+            }
+          }
+        }
       }
 
       let protocolAuthPlan: PlannedProtocolAuth | null = null;
@@ -1925,4 +1946,20 @@ function normalizeStatusInterval(value: unknown): number | null {
   return Number.isInteger(seconds) && seconds >= 5 && seconds <= 86400
     ? seconds
     : null;
+}
+
+/** The host ids of a jump chain, stored as JSON text or given as a list. */
+function jumpHostIds(value: unknown): number[] {
+  let list: unknown = value;
+  if (typeof value === "string") {
+    try {
+      list = JSON.parse(value);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((hop) => Number((hop as { hostId?: unknown } | null)?.hostId))
+    .filter((id) => Number.isSafeInteger(id) && id > 0);
 }

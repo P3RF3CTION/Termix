@@ -15,6 +15,9 @@ import {
 } from "../repositories/factory.js";
 import { pluginEvents, TOPICS } from "../../plugins/events.js";
 
+/** Wrong guesses a single reset code survives before it is thrown away. */
+const MAX_RESET_CODE_FAILURES = 5;
+
 interface UserPasswordResetRoutesDeps {
   authManager: AuthManager;
 }
@@ -294,7 +297,27 @@ export function registerUserPasswordResetRoutes(
         });
       }
 
-      if (resetData.code !== resetCode) {
+      const expected = Buffer.from(String(resetData.code ?? ""), "utf8");
+      const given = Buffer.from(resetCode, "utf8");
+      const codeMatches =
+        expected.length > 0 &&
+        expected.length === given.length &&
+        crypto.timingSafeEqual(expected, given);
+      if (!codeMatches) {
+        // A code is short, so each one only gets a few guesses in its whole
+        // life. After that it is gone and a new one has to be requested,
+        // which the per-username throttle above also slows down.
+        const failures = (Number(resetData.failures) || 0) + 1;
+        if (failures >= MAX_RESET_CODE_FAILURES) {
+          await createCurrentSettingsRepository().delete(
+            `reset_code_${username}`,
+          );
+        } else {
+          await createCurrentSettingsRepository().set(
+            `reset_code_${username}`,
+            JSON.stringify({ ...resetData, failures }),
+          );
+        }
         authLogger.warn("Reset code verification failed - invalid code", {
           operation: "reset_code_verify_failed",
           username,

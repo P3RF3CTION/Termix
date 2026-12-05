@@ -1622,20 +1622,27 @@ app.use(
   }),
 );
 mountPluginApi(app);
-mountPluginLegacyPaths(app, () =>
-  getPluginRuntime()
-    .loader.list()
-    .filter((plugin) => plugin.state === "active")
-    .map((plugin) => ({
-      id: plugin.id,
-      legacyPaths: plugin.manifest.contributes?.http?.legacyPaths ?? [],
-      legacyRedirects: plugin.manifest.contributes?.http?.legacyRedirects ?? [],
-    }))
-    .filter(
-      (plugin) =>
-        plugin.legacyPaths.length > 0 || plugin.legacyRedirects.length > 0,
-    ),
-);
+// Plugin legacy URLs go after the frontend's own files, so a plugin's
+// legacyRedirects can never take over the app shell's scripts (/assets/...)
+// or other built files, and before the SPA fallback, so an old callback URL
+// still reaches its plugin.
+function mountLegacyPluginRoutes(): void {
+  mountPluginLegacyPaths(app, () =>
+    getPluginRuntime()
+      .loader.list()
+      .filter((plugin) => plugin.state === "active")
+      .map((plugin) => ({
+        id: plugin.id,
+        legacyPaths: plugin.manifest.contributes?.http?.legacyPaths ?? [],
+        legacyRedirects:
+          plugin.manifest.contributes?.http?.legacyRedirects ?? [],
+      }))
+      .filter(
+        (plugin) =>
+          plugin.legacyPaths.length > 0 || plugin.legacyRedirects.length > 0,
+      ),
+  );
+}
 
 const frontendDistPaths = [
   path.join(__dirname, "../../../dist"),
@@ -1667,6 +1674,8 @@ if (frontendDist) {
     }),
   );
 
+  mountLegacyPluginRoutes();
+
   app.use((req, res, next) => {
     if (
       req.method === "GET" &&
@@ -1683,6 +1692,8 @@ if (frontendDist) {
       next();
     }
   });
+} else {
+  mountLegacyPluginRoutes();
 }
 
 app.use(finalErrorHandler);

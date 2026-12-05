@@ -41,6 +41,7 @@ import {
   type UserStatusFilter,
 } from "../repositories/user-repository.js";
 import { attachmentHeader } from "../../http/content-disposition.js";
+import { adminHostBypassEnabled } from "../../auth/user-access-settings.js";
 
 function isNonEmptyString(val: unknown): val is string {
   return typeof val === "string" && val.trim().length > 0;
@@ -921,6 +922,15 @@ export function registerUserAdminRoutes(
       const targetUser = await userRepository.findById(targetUserId);
       if (!targetUser) {
         return res.status(404).json({ error: "User not found" });
+      }
+
+      // A plaintext export of someone else's hosts and keys is the same
+      // reach as opening them, so it honours the admin host bypass setting.
+      if (targetUser.id !== adminId && !adminHostBypassEnabled()) {
+        return res.status(403).json({
+          error: "Admins can't open other users' data on this server",
+          code: "ADMIN_REACH_OFF",
+        });
       }
 
       if (!DataCrypto.canUserAccessData(targetUser.id)) {

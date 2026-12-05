@@ -2077,6 +2077,11 @@ const LEGACY_PATH_PATTERN = /^\/[a-z][a-z0-9-]*(\/[A-Za-z0-9_.-]+)+$/;
 const REDIRECT_PATH_PATTERN = /^(\/[A-Za-z0-9_.-]+)+$/;
 const RESERVED_PREFIXES = ["/plugin-api", "/plugin-ws", "/plugin-assets"];
 
+/** Whether a path has a "." or ".." segment, which a browser resolves away. */
+function hasDotSegment(path: string): boolean {
+  return path.split("/").some((part) => part === "." || part === "..");
+}
+
 function validateLegacyRedirects(value: unknown, errors: string[]): void {
   if (value === undefined) return;
   if (!Array.isArray(value)) {
@@ -2091,7 +2096,11 @@ function validateLegacyRedirects(value: unknown, errors: string[]): void {
     }
     rejectUnknown(entry, ["from", "to", "status"], at, errors);
     const { from, to, status } = entry;
-    if (typeof from !== "string" || !REDIRECT_PATH_PATTERN.test(from)) {
+    if (
+      typeof from !== "string" ||
+      !REDIRECT_PATH_PATTERN.test(from) ||
+      hasDotSegment(from)
+    ) {
       errors.push(`${at}.from must be an absolute path`);
     } else if (
       RESERVED_PREFIXES.some(
@@ -2100,7 +2109,11 @@ function validateLegacyRedirects(value: unknown, errors: string[]): void {
     ) {
       errors.push(`${at}.from cannot be under ${from.split("/")[1]}`);
     }
-    if (typeof to !== "string" || !REDIRECT_PATH_PATTERN.test(to)) {
+    if (
+      typeof to !== "string" ||
+      !REDIRECT_PATH_PATTERN.test(to) ||
+      hasDotSegment(to)
+    ) {
       errors.push(`${at}.to must be a path in the plugin's router`);
     }
     if (status !== undefined && status !== 307 && status !== 308) {
