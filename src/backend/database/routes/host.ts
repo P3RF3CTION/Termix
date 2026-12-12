@@ -1662,13 +1662,9 @@ router.get(
       const revealable =
         resolution.source === "personal-override"
           ? await canRevealCredential(resolution.credentialId, userId)
-          : resolution.source === "owner-shared" &&
-              resolution.secret?.sourceType === "credential" &&
-              resolution.secret.originalCredentialId
-            ? await canRevealCredential(
-                resolution.secret.originalCredentialId,
-                ownerId!,
-              )
+          : resolution.source === "owner-shared" && host.credentialId
+            ? // The owner's snapshot is taken from the host's credential.
+              await canRevealCredential(Number(host.credentialId), ownerId!)
             : true;
       if (!revealable) {
         return res.status(403).json({

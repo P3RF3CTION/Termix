@@ -17,6 +17,7 @@ import type { DatabaseContext } from "../../../database/repositories/database-co
 const state = vi.hoisted(() => ({
   ctx: null as null | { drizzle: unknown },
 }));
+const OWNER_SNAPSHOT = "owner-snapshot-secret";
 
 const OWNER = "owner-1";
 const USER = "user-1";
@@ -79,6 +80,19 @@ vi.mock("../../../utils/auth-manager.js", () => ({
         },
       createDataAccessMiddleware: () => pass,
       createAdminMiddleware: () => pass,
+    }),
+  },
+}));
+vi.mock("../../../utils/shared-host-secrets-manager.js", async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  SharedHostSecretsManager: {
+    getInstance: () => ({
+      getSecretForUser: async () => ({
+        username: "root",
+        authType: "password",
+        password: OWNER_SNAPSHOT,
+      }),
+      snapshotForUser: async () => {},
     }),
   },
 }));
@@ -200,5 +214,55 @@ describe("shared host local connection auth", () => {
     );
     expect(res.status).toBe(200);
     expect(res.body.password).toBe(SECRET);
+  });
+
+  it("refuses the owner's login when it comes from a credential the owner may only use", async () => {
+    // OWNER holds a use grant on a credential from a third account and
+    // points the shared host at it.
+    await ctx.drizzle.run(
+      sql`INSERT INTO users (id, username, password_hash, is_admin) VALUES ('third', 'third', '', 0)`,
+    );
+    const [foreign] = await ctx.drizzle
+      .insert(sshCredentials)
+      .values({
+        userId: "third",
+        name: "theirs",
+        username: "root",
+        authType: "password",
+        password: OWNER_SNAPSHOT,
+      })
+      .returning({ id: sshCredentials.id });
+    await ctx.drizzle.insert(credentialAccess).values({
+      credentialId: foreign.id,
+      userId: OWNER,
+      grantedBy: "third",
+      permissionLevel: "use",
+    });
+    await ctx.drizzle.delete(sharedHostAuthOverrides);
+    await ctx.drizzle
+      .update(hosts)
+      .set({
+        authType: "credential",
+        credentialId: foreign.id,
+        shareSshAuth: true,
+      })
+      .where(sql`id = ${hostId}`);
+    const res = await request(app).get(
+      `/host/db/host/${hostId}/local-connection-auth`,
+    );
+    expect(res.status).toBe(403);
+    expect(JSON.stringify(res.body)).not.toContain(OWNER_SNAPSHOT);
+  });
+
+  it("returns the owner's login from the owner's own credential", async () => {
+    await ctx.drizzle.delete(sharedHostAuthOverrides);
+    await ctx.drizzle
+      .update(hosts)
+      .set({ authType: "credential", credentialId, shareSshAuth: true })
+      .where(sql`id = ${hostId}`);
+    const res = await request(app).get(
+      `/host/db/host/${hostId}/local-connection-auth`,
+    );
+    expect(res.status).toBe(200);
   });
 });
