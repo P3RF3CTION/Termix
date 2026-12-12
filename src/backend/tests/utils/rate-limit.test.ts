@@ -58,6 +58,15 @@ describe("rate limits", () => {
     expect(other.status).toBe(200);
   });
 
+  it("counts a login whatever the case of its path", async () => {
+    // Express routes /USERS/LOGIN to the same handler as /users/login.
+    const server = app();
+    const codes = await flood(server, 12, () =>
+      request(server).post("/USERS/Login").send({ username: "Admin" }),
+    );
+    expect(codes[10]).toBe(429);
+  });
+
   it("matches plugin login methods and answers with Retry-After", async () => {
     const server = app();
     let last: request.Response | null = null;

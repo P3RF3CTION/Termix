@@ -43,10 +43,12 @@ function isSecondFactorPlugin(path: string): boolean {
 
 /** Whether a session a plugin minted may call this path. */
 export function allowsPluginSession(path: string): boolean {
-  if (PLUGIN_SESSION_BLOCKLIST.some((pattern) => pattern.test(path))) {
+  // Express routes ignore case, so /Users/API-Keys reaches /users/api-keys.
+  const lower = path.toLowerCase();
+  if (PLUGIN_SESSION_BLOCKLIST.some((pattern) => pattern.test(lower))) {
     return false;
   }
-  return !isSecondFactorPlugin(path);
+  return !isSecondFactorPlugin(lower);
 }
 
 /**
