@@ -37,6 +37,17 @@ vi.mock("../../utils/audit-logger.js", () => ({
   getAuditUsername: vi.fn(async (userId: string) => `user:${userId}`),
 }));
 
+// The caller fixture names other users, which needs users:impersonate granted
+// and not only declared.
+vi.mock("../../database/repositories/factory.js", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  createCurrentPluginPermissionGrantRepository: () => ({
+    listByPlugin: async (pluginId: string) => [
+      { pluginId, capability: "users:impersonate" },
+    ],
+  }),
+}));
+
 vi.mock("../../utils/permission-manager.js", () => ({
   PermissionManager: {
     getInstance: () => ({

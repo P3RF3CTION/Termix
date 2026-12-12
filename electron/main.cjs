@@ -47,7 +47,11 @@ const {
 const { migrateFileStorage } = require("./storage-migrate.cjs");
 const { createPluginSandboxHost } = require("./plugin-sandbox.cjs");
 const { checkRuntime } = require("./plugin-runtime.cjs");
-const { shouldRelax, relaxFrameHeaders } = require("./frame-headers.cjs");
+const {
+  shouldRelax,
+  relaxFrameHeaders,
+  isPluginFrameRequest,
+} = require("./frame-headers.cjs");
 const { openInEditor } = require("./open-in-editor.cjs");
 const pluginNodePin = require("./plugin-node.json");
 const linkedServer = require("./linked-server.cjs");
@@ -1493,7 +1497,9 @@ function createWindow() {
 
   mainWindow.webContents.session.webRequest.onBeforeSendHeaders(
     (details, callback) => {
-      details.requestHeaders["X-Electron-App"] = "true";
+      // Plugin frames are sandboxed and must not carry the user's session.
+      const fromPluginFrame = isPluginFrameRequest(details);
+      if (!fromPluginFrame) details.requestHeaders["X-Electron-App"] = "true";
       // Only the local backend gets the launch secret, never a linked server.
       if (isLocalBackendUrl(details.url, backendPort)) {
         details.requestHeaders["X-Termix-Launch"] = LAUNCH_SECRET;
@@ -1510,7 +1516,7 @@ function createWindow() {
       }
 
       const rememberedJwt = getRememberedElectronAuthCookie("jwt", details.url);
-      if (rememberedJwt) {
+      if (rememberedJwt && !fromPluginFrame) {
         setCookieHeaderValue(
           details.requestHeaders,
           rememberedJwt.name,

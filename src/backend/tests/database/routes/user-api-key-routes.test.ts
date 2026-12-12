@@ -22,6 +22,12 @@ const h = vi.hoisted(() => ({
   caller: "alice",
   sessionId: "s-alice",
   audits: [] as Array<Record<string, unknown>>,
+  adminReach: true,
+}));
+
+vi.mock("../../../auth/user-access-settings.js", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  adminHostBypassEnabled: () => h.adminReach,
 }));
 
 vi.mock("../../../database/repositories/factory.js", async () => {
@@ -124,6 +130,7 @@ beforeEach(async () => {
   h.caller = "alice";
   h.sessionId = "s-alice";
   h.audits = [];
+  h.adminReach = true;
 });
 
 afterEach(async () => {
@@ -216,6 +223,16 @@ describe("creating keys", () => {
   it("is admin only", async () => {
     h.caller = "alice";
     expect((await create({})).status).toBe(403);
+  });
+
+  it("refuses a key for someone else when admins may not open their data", async () => {
+    h.adminReach = false;
+    const before = await keyIds();
+    const res = await create({ scopes: ["full"] });
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe("ADMIN_REACH_OFF");
+    expect(await keyIds()).toEqual(before);
+    expect((await create({ userId: "admin" })).status).toBe(201);
   });
 });
 

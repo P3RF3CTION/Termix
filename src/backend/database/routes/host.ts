@@ -13,6 +13,7 @@ import {
   canRevealCredential,
   findUsableCredential,
 } from "../../hosts/usable-credential.js";
+import { resolveRecipientSharedHostAuthentication } from "../../utils/shared-host-auth-resolver.js";
 import type { AuthenticatedRequest } from "../../../types/index.js";
 import express, { type Request, type Response } from "express";
 import multer from "multer";
@@ -1648,6 +1649,27 @@ router.get(
         : null;
       if (!host) {
         return res.status(404).json({ error: "Shared host not found" });
+      }
+
+      // The login handed out here leaves the server, so a credential behind
+      // it must be one its holder may reveal, not one shared at use level.
+      const resolution = await resolveRecipientSharedHostAuthentication(
+        host,
+        hostId,
+        userId,
+        "ssh",
+      );
+      const revealable =
+        resolution.source === "personal-override"
+          ? await canRevealCredential(resolution.credentialId, userId)
+          : resolution.source === "owner-shared" && host.credentialId
+            ? // The owner's snapshot is taken from the host's credential.
+              await canRevealCredential(Number(host.credentialId), ownerId!)
+            : true;
+      if (!revealable) {
+        return res.status(403).json({
+          error: "This login can only be used through the server",
+        });
       }
 
       const resolved = await resolveHostCredentials(

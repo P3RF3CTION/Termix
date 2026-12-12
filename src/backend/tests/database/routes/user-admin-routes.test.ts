@@ -19,6 +19,12 @@ const state = vi.hoisted(() => ({
   secondFactors: [] as { userId: string; pluginId: string; factorId: string }[],
   trustedDevicesCleared: [] as string[],
   rolePermissions: new Map<string, string[]>(),
+  adminReach: true,
+}));
+
+vi.mock("../../../auth/user-access-settings.js", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  adminHostBypassEnabled: () => state.adminReach,
 }));
 
 vi.mock("../../../database/db/index.js", () => ({ db: {} }));
@@ -417,6 +423,19 @@ describe("GET /admin/export/:userId", () => {
       params: { userId: "admin1" },
     });
     expect(res.statusCode).toBe(403);
+  });
+
+  it("403s when admins may not open other users' data", async () => {
+    state.adminReach = false;
+    try {
+      const res = await invoke("get", "/admin/export/:userId", {
+        params: { userId: "target1" },
+      });
+      expect(res.statusCode).toBe(403);
+      expect((res.jsonBody as { code?: string }).code).toBe("ADMIN_REACH_OFF");
+    } finally {
+      state.adminReach = true;
+    }
   });
 });
 

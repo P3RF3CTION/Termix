@@ -213,10 +213,12 @@
     "@xmldom/xmldom": "^0.8.15",
     "browserslist": "^4.28.7",
     "qs": "^6.16.1",
-    "glob@12": "^14.0.4",
-    "glob@13": "^14.0.4",
-    "minimatch@9": "^11.0.5",
-    "minimatch@10": "^11.0.5"
+    "glob@12": "^14.0.9",
+    "glob@13": "^14.0.9",
+    "minimatch@9": "^11.0.13",
+    "minimatch@10": "^11.0.13",
+    "minimatch@11": "^11.0.13",
+    "cross-spawn": "^7.1.2"
   },
   "optionalDependencies": {
     "dmg-license": "1.0.11"

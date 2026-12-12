@@ -74,4 +74,33 @@ function relaxFrameHeaders(headers) {
   return headers;
 }
 
-module.exports = { shouldRelax, relaxFrameHeaders, looksLikeTermixShell };
+/**
+ * True for a request a sandboxed plugin frame sent. Those frames have an
+ * opaque origin and must not get the user's session: no remembered jwt and
+ * no X-Electron-App, which would let them past the server's origin check.
+ */
+function isPluginFrameRequest(details) {
+  if (headerValues(details?.requestHeaders, "origin").includes("null")) {
+    return true;
+  }
+  let frameUrl;
+  try {
+    frameUrl = details?.frame?.url;
+  } catch {
+    // A frame that is already gone has no url to read.
+    return false;
+  }
+  if (typeof frameUrl !== "string") return false;
+  try {
+    return PLUGIN_FRAME.test(new URL(frameUrl).pathname);
+  } catch {
+    return false;
+  }
+}
+
+module.exports = {
+  shouldRelax,
+  relaxFrameHeaders,
+  looksLikeTermixShell,
+  isPluginFrameRequest,
+};

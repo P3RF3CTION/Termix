@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const {
   shouldRelax,
   relaxFrameHeaders,
+  isPluginFrameRequest,
 } = require("../../../../electron/frame-headers.cjs");
 
 const shellHeaders = {
@@ -106,5 +107,39 @@ describe("desktop frame headers", () => {
       "Content-Security-Policy": ["default-src 'self'; object-src 'none'"],
       "Set-Cookie": ["a=b"],
     });
+  });
+});
+
+describe("isPluginFrameRequest", () => {
+  it("spots a request from an opaque origin frame", () => {
+    expect(
+      isPluginFrameRequest({
+        url: `${local}/users/me`,
+        requestHeaders: { Origin: "null" },
+      }),
+    ).toBe(true);
+  });
+
+  it("spots a request a plugin frame page sends", () => {
+    expect(
+      isPluginFrameRequest({
+        url: `${local}/plugin-api/demo/x`,
+        requestHeaders: {},
+        frame: { url: `${local}/plugin-assets/demo/_frame/frame.html` },
+      }),
+    ).toBe(true);
+  });
+
+  it("leaves the app shell's own requests alone", () => {
+    expect(
+      isPluginFrameRequest({
+        url: `${local}/users/me`,
+        requestHeaders: { Origin: "app://termix" },
+        frame: { url: "app://termix/index.html" },
+      }),
+    ).toBe(false);
+    expect(
+      isPluginFrameRequest({ url: `${local}/users/me`, requestHeaders: {} }),
+    ).toBe(false);
   });
 });
