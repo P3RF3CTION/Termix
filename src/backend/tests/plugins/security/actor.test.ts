@@ -12,6 +12,7 @@ const auditEntries: Array<Record<string, unknown>> = [];
 const h = vi.hoisted(() => ({
   reachable: new Set<number>([1]),
   resolvedFor: [] as Array<{ id: number; userId: string }>,
+  granted: new Set<string>(),
 }));
 
 vi.mock("../../../utils/audit-logger.js", () => ({
@@ -25,7 +26,7 @@ vi.mock("../../../database/repositories/factory.js", () => ({
   }),
   createCurrentPluginPermissionGrantRepository: () => ({
     listByPlugin: async () =>
-      ["hosts:read", "ssh:connect", "credentials:use"].map((capability) => ({
+      [...h.granted].map((capability) => ({
         capability,
       })),
   }),
@@ -104,6 +105,12 @@ beforeEach(() => {
   auditEntries.length = 0;
   h.resolvedFor = [];
   h.reachable = new Set([1]);
+  h.granted = new Set([
+    "hosts:read",
+    "ssh:connect",
+    "credentials:use",
+    "users:impersonate",
+  ]);
   invalidatePluginPermissionCache();
 });
 afterEach(() => clearServiceRegistry());
@@ -162,6 +169,27 @@ describe("naming a user is audited like ctx.asUser", () => {
       { userId: "alice" },
     );
     await runAsActor("alice", "request", () => handle.whoAmI());
+    expect(asUserLines()).toHaveLength(0);
+  });
+
+  it("refuses naming someone else when users:impersonate is not granted", async () => {
+    // Declared in the manifest, but held or revoked by an admin.
+    h.granted.delete("users:impersonate");
+    provider();
+    const caller = contextFor("caller");
+    const named = caller.services.get<{ whoAmI: () => Promise<string> }>(
+      "sample.echo",
+      { userId: "victim" },
+    );
+    const bound = caller.services.get<{
+      asUser: (userId: string) => { whoAmI: () => Promise<string> };
+    }>("sample.echo");
+    await runAsActor("alice", "request", async () => {
+      await expect(named.whoAmI()).rejects.toThrow(/users:impersonate/);
+      await expect(bound.asUser("victim").whoAmI()).rejects.toThrow(
+        /users:impersonate/,
+      );
+    });
     expect(asUserLines()).toHaveLength(0);
   });
 

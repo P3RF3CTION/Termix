@@ -244,16 +244,16 @@ export function createPluginContext(
     return createCurrentPluginSettingsRepository();
   };
   // A user named by the plugin instead of the ambient actor. The same thing
-  // as ctx.asUser, so it needs the same capability and gets the same audit.
-  const namedUser = (
+  // as ctx.asUser, so it needs the same granted capability (not only the
+  // declared one, which a held or revoked grant leaves in the manifest) and
+  // gets the same audit.
+  const namedUser = async (
     userId: string | undefined,
     via: string,
-  ): string | undefined => {
+  ): Promise<string | undefined> => {
     if (!userId) return getActor();
     if (userId !== getActor()) {
-      if (!declared.includes("users:impersonate")) {
-        throw capabilityRefused(pluginId, "users:impersonate");
-      }
+      await assertCapability(pluginId, "users:impersonate", declared);
       void writeAudit(
         manifest,
         {
@@ -1140,9 +1140,8 @@ export function createPluginContext(
           `Plugin ${pluginId} called ctx.asUser without a user id`,
         );
       }
-      if (!declared.includes("users:impersonate")) {
-        throw capabilityRefused(pluginId, "users:impersonate");
-      }
+      // Granted, not only declared: a held or revoked grant must stop it.
+      await assertCapability(pluginId, "users:impersonate", declared);
       // Nothing runs as an account that is turned off or gone.
       const { createCurrentUserRepository } =
         await import("../database/repositories/factory.js");

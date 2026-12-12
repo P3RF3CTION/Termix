@@ -247,9 +247,8 @@ export function createPluginOperations({
 
       // Core hands in the plugin's live request; a plugin can't pass one.
       decide: async (input, request?: unknown) => {
-        if (!declared.includes("operations:approve")) {
-          throw capabilityRefused(pluginId, "operations:approve");
-        }
+        // Granted, not only declared, so a revoke takes effect.
+        await assertCapability(pluginId, "operations:approve", declared);
         const req = request as
           | {
               userId?: string;

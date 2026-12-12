@@ -46,7 +46,9 @@ vi.mock("../../operations/events.js", () => ({
 vi.mock("../../plugins/permissions.js", () => ({
   assertCapability: vi.fn(
     async (_id: string, capability: string, declared: string[]) => {
-      if (!declared.includes(capability)) throw new Error("refused");
+      if (!declared.includes(capability)) {
+        throw new Error(`refused ${capability}`);
+      }
     },
   ),
   capabilityRefused: (pluginId: string, capability: string) =>
