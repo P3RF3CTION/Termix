@@ -10,6 +10,7 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { nanoid } from "nanoid";
 import { authLogger } from "../../utils/logger.js";
+import { adminHostBypassEnabled } from "../../auth/user-access-settings.js";
 import {
   getAuditUsername,
   logAudit,
@@ -205,6 +206,18 @@ export function registerUserApiKeyRoutes(
       const targetUser = await userRepository.findById(targetUserId);
       if (!targetUser) {
         return res.status(404).json({ error: "Target user not found" });
+      }
+
+      // A key acts as its user, so minting one for someone else is reaching
+      // into their data and follows the admin reach switch.
+      if (
+        targetUser.id !== (req as AuthenticatedRequest).userId &&
+        !adminHostBypassEnabled()
+      ) {
+        return res.status(403).json({
+          error: "Admins can't open other users' data on this server",
+          code: "ADMIN_REACH_OFF",
+        });
       }
 
       let expiresAtValue: string | null = null;

@@ -3,6 +3,7 @@ import {
   USERNAME_RULE_ERROR,
 } from "../../utils/username.js";
 import { isExternalAccount } from "../../auth/external-account.js";
+import { adminHostBypassEnabled } from "../../auth/user-access-settings.js";
 import type { AuthenticatedRequest } from "../../../types/index.js";
 import type { RequestHandler, Router } from "express";
 import { authLogger } from "../../utils/logger.js";
@@ -921,6 +922,15 @@ export function registerUserAdminRoutes(
       const targetUser = await userRepository.findById(targetUserId);
       if (!targetUser) {
         return res.status(404).json({ error: "User not found" });
+      }
+
+      // The export holds the user's hosts and credentials in plain text, so
+      // it follows the same switch as every other admin reach into them.
+      if (targetUser.id !== adminId && !adminHostBypassEnabled()) {
+        return res.status(403).json({
+          error: "Admins can't open other users' data on this server",
+          code: "ADMIN_REACH_OFF",
+        });
       }
 
       if (!DataCrypto.canUserAccessData(targetUser.id)) {
