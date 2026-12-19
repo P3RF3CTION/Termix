@@ -230,6 +230,11 @@ describe("pluginFrameCsp", () => {
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
   });
 
+  it("stays on an opaque origin when opened outside the shell's frame", () => {
+    expect(csp).toMatch(/(^|; )sandbox allow-scripts($|;)/);
+    expect(csp).not.toContain("allow-same-origin");
+  });
+
   it("talks only to the plugin's own routes and sockets", () => {
     expect(csp).toContain(
       "connect-src https://termix.example/base/plugin-assets/docker/ https://termix.example/base/plugin-api/docker/ wss://termix.example/base/plugin-ws/docker/",

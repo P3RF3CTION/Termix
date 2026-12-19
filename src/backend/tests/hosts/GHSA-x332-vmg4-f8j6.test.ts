@@ -17,6 +17,13 @@ vi.mock("../../database/repositories/factory.js", () => ({
 vi.mock("../../utils/logger.js", () => ({
   sshLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
+vi.mock("../../utils/permission-manager.js", () => ({
+  PermissionManager: {
+    getInstance: () => ({
+      canAccessHost: async () => ({ hasAccess: true }),
+    }),
+  },
+}));
 vi.mock("../../utils/audit-logger.js", () => ({
   logAudit: audit.logAudit,
   getAuditUsername: async (id: string) => id,

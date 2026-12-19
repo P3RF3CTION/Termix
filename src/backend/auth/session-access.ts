@@ -43,10 +43,14 @@ function isSecondFactorPlugin(path: string): boolean {
 
 /** Whether a session a plugin minted may call this path. */
 export function allowsPluginSession(path: string): boolean {
-  if (PLUGIN_SESSION_BLOCKLIST.some((pattern) => pattern.test(path))) {
+  // Express routes case-insensitively, so "/USERS/API-KEYS" reaches the same
+  // handler as "/users/api-keys". Match the blocklist on the folded path so a
+  // case variant cannot slip past it.
+  const folded = path.toLowerCase();
+  if (PLUGIN_SESSION_BLOCKLIST.some((pattern) => pattern.test(folded))) {
     return false;
   }
-  return !isSecondFactorPlugin(path);
+  return !isSecondFactorPlugin(folded);
 }
 
 /**

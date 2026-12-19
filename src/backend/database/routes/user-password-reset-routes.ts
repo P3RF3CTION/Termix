@@ -27,6 +27,14 @@ function isNonEmptyString(val: unknown): val is string {
   return typeof val === "string" && val.trim().length > 0;
 }
 
+/** Compares two secrets without leaking how much of them matched. */
+function secretEquals(expected: unknown, given: string): boolean {
+  if (typeof expected !== "string") return false;
+  const a = crypto.createHash("sha256").update(expected).digest();
+  const b = crypto.createHash("sha256").update(given).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
 export type PasswordResetOutcome =
   | { status: "reset"; dataWiped: false }
   | { status: "reset"; dataWiped: true }
@@ -294,7 +302,7 @@ export function registerUserPasswordResetRoutes(
         });
       }
 
-      if (resetData.code !== resetCode) {
+      if (!secretEquals(resetData.code, resetCode)) {
         authLogger.warn("Reset code verification failed - invalid code", {
           operation: "reset_code_verify_failed",
           username,
@@ -309,6 +317,10 @@ export function registerUserPasswordResetRoutes(
       }
 
       loginRateLimiter.resetResetCodeAttempts(username);
+
+      // A code is good for one verification. Without this, a code that was
+      // already used could mint further temporary tokens until it expires.
+      await createCurrentSettingsRepository().delete(`reset_code_${username}`);
 
       const tempToken = nanoid();
       const tempTokenExpiry = new Date(Date.now() + 10 * 60 * 1000);
@@ -391,7 +403,7 @@ export function registerUserPasswordResetRoutes(
         return res.status(400).json({ error: "Temporary token has expired" });
       }
 
-      if (tempTokenData.token !== tempToken) {
+      if (!secretEquals(tempTokenData.token, tempToken)) {
         return res.status(400).json({ error: "Invalid temporary token" });
       }
 

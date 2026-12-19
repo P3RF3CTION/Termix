@@ -28,6 +28,7 @@ import {
   runAsActor,
 } from "../actor.js";
 import { hasCapability } from "../permissions.js";
+import { PLUGIN_PAGE_SANDBOX_CSP } from "../../http/security-headers.js";
 import { HOST_SECRET_FIELDS } from "../ctx-hosts.js";
 import { pluginLogger } from "../../utils/logger.js";
 import { Endpoint, StreamPort, type Transport } from "./rpc.js";
@@ -289,6 +290,8 @@ export interface BridgeOptions {
   durable?: DurableRegistrations | null;
   /** The plugin says it has (or no longer has) work that needs it running. */
   keepAwake?: (reason: string, awake: boolean) => void;
+  /** "frame" puts every page the plugin serves on an opaque origin. */
+  frontendIsolation?: "frame" | "page";
 }
 
 /**
@@ -360,6 +363,8 @@ export class PluginBridge {
   /** schedule.after jobs still waiting; they would be lost with the process. */
   pendingTimers = 0;
   private closed = false;
+  /** Every page this plugin serves runs on an opaque origin. */
+  private readonly sandboxPages: boolean;
 
   constructor(transport: Transport, options: BridgeOptions) {
     this.manifest = options.manifest;
@@ -370,6 +375,7 @@ export class PluginBridge {
     this.log = options.log ?? (() => {});
     this.touch = options.touch ?? (() => {});
     this.durable = options.durable ?? null;
+    this.sandboxPages = (options.frontendIsolation ?? "frame") === "frame";
     this.keepAwake = options.keepAwake ?? (() => {});
     const sandbox = options.manifest.sandbox ?? {};
     this.declaredSchedules = new Set(
@@ -1974,6 +1980,10 @@ export class PluginBridge {
             }
             if (value === undefined || !isSafeHeaderName(key)) continue;
             res.setHeader(key, value as string);
+          }
+          // After the plugin's own headers, so it can't replace this one.
+          if (this.sandboxPages) {
+            res.append("Content-Security-Policy", PLUGIN_PAGE_SANDBOX_CSP);
           }
           headSent = true;
           return;

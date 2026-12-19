@@ -319,9 +319,9 @@ function recordUnsatisfied(
 
 export interface ServiceCallContext {
   /** Resolves the user this call acts as. */
-  resolveUserId: () => string | undefined;
+  resolveUserId: () => string | undefined | Promise<string | undefined>;
   /** Called when a handle is bound to a named user with asUser(). */
-  nameUser?: (userId: string) => void;
+  nameUser?: (userId: string) => void | Promise<void>;
   /** Checks a role permission for a user. */
   hasPermission: (userId: string, permission: string) => Promise<boolean>;
   /**
@@ -374,8 +374,8 @@ export function createServiceHandle<T extends object>(
             consumerPluginId,
             {
               ...context,
-              resolveUserId: () => {
-                context.nameUser?.(userId);
+              resolveUserId: async () => {
+                await context.nameUser?.(userId);
                 return userId;
               },
             },
@@ -457,7 +457,7 @@ async function invokeGuarded(
     );
   }
 
-  const userId = context.resolveUserId();
+  const userId = await context.resolveUserId();
   if (!userId) throw new PluginServiceActorError(service);
 
   const allowed = await context.hasPermission(userId, registration.permission);

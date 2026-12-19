@@ -11,6 +11,14 @@ vi.mock("../../database/repositories/factory.js", () => ({
 vi.mock("../../utils/logger.js", () => ({
   sshLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
+const hostAccess = vi.hoisted(() => ({ hasAccess: true }));
+vi.mock("../../utils/permission-manager.js", () => ({
+  PermissionManager: {
+    getInstance: () => ({
+      canAccessHost: async () => ({ hasAccess: hostAccess.hasAccess }),
+    }),
+  },
+}));
 const hostId = 991267;
 const accepted: unknown[] = [];
 const unsubscribe = pluginEvents.on(TOPICS.hostKeyUpdated, (payload) =>

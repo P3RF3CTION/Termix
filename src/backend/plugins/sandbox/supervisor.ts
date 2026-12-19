@@ -164,6 +164,8 @@ export interface SandboxedPluginSpec {
   /** A fresh ctx for each start. Its handle is disposed when the process ends. */
   makeContext: () => { ctx: Record<string, unknown>; handle: PluginHandle };
   disposeHandle: (handle: PluginHandle) => Promise<void>;
+  /** Where the plugin's browser code runs; "frame" sandboxes its pages. */
+  frontendIsolation?: "frame" | "page";
   /** Too many crashes: core marks the plugin failed. */
   onFailed: (message: string) => void;
 }
@@ -461,6 +463,7 @@ class PluginProcess {
       log: (line) => this.log("warn", line),
       durable: this.durable,
       keepAwake: (reason, awake) => this.setAwake(reason, awake),
+      frontendIsolation: this.spec.frontendIsolation ?? "frame",
     });
     this.bridge = bridge;
     this.durable?.beginRun();

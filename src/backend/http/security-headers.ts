@@ -120,8 +120,21 @@ export function pluginFrameCsp(input: PluginFrameCspInput): string {
     ["base-uri", ["'none'"]],
     ["form-action", ["'none'"]],
     ["frame-ancestors", [origin, ...(input.ancestors ?? [])]],
+    // The shell frames this page with these flags. Saying so here too keeps
+    // the page on an opaque origin when it is opened directly in a tab.
+    ["sandbox", ["allow-scripts"]],
   ]);
 }
+
+/**
+ * Added to every response a frame isolated plugin's backend sends. The shell
+ * runs its views in sandbox="allow-scripts" frames, but a page opened on its
+ * own (a link, a new tab) would otherwise run on the Termix origin with the
+ * user's session cookie. With this it gets an opaque origin wherever it is
+ * loaded. A second policy can only narrow what the plugin set, never widen it.
+ */
+export const PLUGIN_PAGE_SANDBOX_CSP =
+  "sandbox allow-scripts allow-forms allow-popups allow-downloads";
 
 /** CSP for core JSON routes: nothing may load or frame them. */
 export const API_CSP = "default-src 'none'; frame-ancestors 'none'";

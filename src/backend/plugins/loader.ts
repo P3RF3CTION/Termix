@@ -15,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import semver from "semver";
 import * as tar from "tar";
+import { frontendIsolation } from "./frontend-isolation.js";
 import { pluginLogger } from "../utils/logger.js";
 import {
   isTermixCompatible,
@@ -772,6 +773,7 @@ export class PluginLoader {
         },
         disposeHandle: (handle) =>
           disposePluginHandle(handle, plugin.id, { runDeactivate: false }),
+        frontendIsolation: frontendIsolation(plugin),
         onFailed: (message) => void this.failPlugin(plugin.id, message),
       });
 

@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import type { WebSocket } from "ws";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SSHHostKeyVerifier } from "../../hosts/host-key-verifier.js";
 
 const repo = vi.hoisted(() => ({
@@ -14,6 +14,14 @@ vi.mock("../../database/repositories/factory.js", () => ({
 }));
 vi.mock("../../utils/logger.js", () => ({
   sshLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
+const hostAccess = vi.hoisted(() => ({ hasAccess: true }));
+vi.mock("../../utils/permission-manager.js", () => ({
+  PermissionManager: {
+    getInstance: () => ({
+      canAccessHost: async () => ({ hasAccess: hostAccess.hasAccess }),
+    }),
+  },
 }));
 
 function socketAnswering(action: "accept" | "reject") {
@@ -107,6 +115,46 @@ describe("jump host key changes", () => {
   });
 
   it("still accepts the pinned key without asking", async () => {
+    expect(await verifyJumpHop(null, "old-key")).toBe(true);
+  });
+});
+
+describe("host key pinning by users who may not edit the host", () => {
+  beforeEach(() => {
+    repo.updateHostKey.mockClear();
+    repo.storeHostKey.mockClear();
+    hostAccess.hasAccess = false;
+  });
+  afterEach(() => {
+    hostAccess.hasAccess = true;
+  });
+
+  it("refuses a changed key without asking or re-pinning", async () => {
+    const yes = socketAnswering("accept");
+    expect(await verifyJumpHop(yes.socket, "new-key")).toBe(false);
+    expect(yes.sent).toHaveLength(0);
+    expect(repo.updateHostKey).not.toHaveBeenCalled();
+  });
+
+  it("accepts a first key for the session only", async () => {
+    const yes = socketAnswering("accept");
+    const verifier = await SSHHostKeyVerifier.createHostVerifier(
+      7,
+      "10.0.0.1",
+      22,
+      yes.socket,
+      "user",
+      false,
+      { ...pinned, hostKeyFingerprint: null },
+    );
+    const ok = await new Promise<boolean>((resolve) =>
+      verifier(Buffer.from("first-key"), resolve),
+    );
+    expect(ok).toBe(true);
+    expect(repo.storeHostKey).not.toHaveBeenCalled();
+  });
+
+  it("still accepts the pinned key", async () => {
     expect(await verifyJumpHop(null, "old-key")).toBe(true);
   });
 });

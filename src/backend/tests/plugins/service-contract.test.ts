@@ -37,6 +37,30 @@ vi.mock("../../utils/audit-logger.js", () => ({
   getAuditUsername: vi.fn(async (userId: string) => `user:${userId}`),
 }));
 
+// These contracts run without a grant table: treat what the fixture declares
+// as granted, which is what an admin install of it would do.
+vi.mock("../../plugins/permissions.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../plugins/permissions.js")>();
+  return {
+    ...actual,
+    hasCapability: async (
+      _pluginId: string,
+      capability: string,
+      declared: readonly string[],
+    ) => declared.includes(capability),
+    assertCapability: async (
+      pluginId: string,
+      capability: string,
+      declared: readonly string[],
+    ) => {
+      if (!declared.includes(capability)) {
+        throw actual.capabilityRefused(pluginId, capability);
+      }
+    },
+  };
+});
+
 vi.mock("../../utils/permission-manager.js", () => ({
   PermissionManager: {
     getInstance: () => ({

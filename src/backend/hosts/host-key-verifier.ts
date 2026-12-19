@@ -76,6 +76,10 @@ export class SSHHostKeyVerifier {
       }
       verify(false);
     };
+    // A saved key is shared by everyone who connects to the host, so only a
+    // user who could edit the host may pin or replace it. A connect-only
+    // recipient must not be able to re-pin the owner's host to another key.
+    const mayPinKey = await this.mayPinHostKey(hostId, userId);
     return (hostkey: Buffer, verify: (valid: boolean) => void): void => {
       (async () => {
         try {
@@ -201,6 +205,23 @@ export class SSHHostKeyVerifier {
                 refuse(verify, "HOST_KEY_UNVERIFIED");
                 return;
               }
+              if (!mayPinKey) {
+                sshLogger.warn(
+                  "Host key trusted on first use for this session only",
+                  {
+                    operation: "host_key_tofu_session",
+                    hostId,
+                    ip,
+                    port,
+                    fingerprint,
+                    keyType,
+                    userId,
+                    isJumpHost,
+                  },
+                );
+                verify(true);
+                return;
+              }
               await this.storeHostKey(hostId, fingerprint, keyType, algorithm);
               await this.auditFirstUse(hostId, host.name, userId, fingerprint);
               sshLogger.warn("Host key pinned on first use", {
@@ -227,7 +248,20 @@ export class SSHHostKeyVerifier {
               algorithm,
             );
 
-            if (accepted) {
+            if (accepted && !mayPinKey) {
+              sshLogger.info(
+                "New host key accepted for this session only, user may not pin it",
+                {
+                  operation: "host_key_session_only",
+                  hostId,
+                  ip,
+                  port,
+                  fingerprint,
+                  keyType,
+                  userId,
+                },
+              );
+            } else if (accepted) {
               await this.storeHostKey(hostId, fingerprint, keyType, algorithm);
               sshLogger.info("New host key accepted by user and stored", {
                 operation: "host_key_stored",
@@ -291,6 +325,21 @@ export class SSHHostKeyVerifier {
             userId,
             changeCount: host.hostKeyChangedCount || 0,
           });
+
+          if (!mayPinKey) {
+            sshLogger.error(
+              "Host key changed, only someone who can edit the host may accept it",
+              {
+                operation: "host_key_change_not_permitted",
+                hostId,
+                ip,
+                port,
+                userId,
+              },
+            );
+            refuse(verify, "HOST_KEY_CHANGED");
+            return;
+          }
 
           if (!ws) {
             sshLogger.error(
@@ -360,6 +409,30 @@ export class SSHHostKeyVerifier {
         }
       })();
     };
+  }
+
+  /**
+   * Whether this user may save a key on the host row. Owners, edit or manage
+   * grants and admins with bypass may; a connect or view grant may not.
+   * Internal connections with no user keep the old behaviour.
+   */
+  private static async mayPinHostKey(
+    hostId: number | null,
+    userId: string,
+  ): Promise<boolean> {
+    if (!hostId || !userId) return true;
+    try {
+      const { PermissionManager } =
+        await import("../utils/permission-manager.js");
+      const access = await PermissionManager.getInstance().canAccessHost(
+        userId,
+        hostId,
+        "edit",
+      );
+      return access.hasAccess;
+    } catch {
+      return false;
+    }
   }
 
   private static async auditFirstUse(

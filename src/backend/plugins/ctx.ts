@@ -245,15 +245,20 @@ export function createPluginContext(
   };
   // A user named by the plugin instead of the ambient actor. The same thing
   // as ctx.asUser, so it needs the same capability and gets the same audit.
-  const namedUser = (
+  // Declaring the capability is not enough: a grant still held for a second
+  // admin, or one that was revoked, must stop this too.
+  const namedUser = async (
     userId: string | undefined,
     via: string,
-  ): string | undefined => {
+  ): Promise<string | undefined> => {
     if (!userId) return getActor();
     if (userId !== getActor()) {
-      if (!declared.includes("users:impersonate")) {
-        throw capabilityRefused(pluginId, "users:impersonate");
-      }
+      await assertCapability(
+        pluginId,
+        "users:impersonate",
+        declared,
+        "as_user",
+      );
       void writeAudit(
         manifest,
         {
@@ -726,7 +731,9 @@ export function createPluginContext(
             // ctx.asUser, so it gets the same audit line.
             resolveUserId: () =>
               namedUser(options?.userId, `service ${service}`),
-            nameUser: (userId) => namedUser(userId, `service ${service}`),
+            nameUser: async (userId) => {
+              await namedUser(userId, `service ${service}`);
+            },
             hasPermission: checkPermission,
             audit: (entry) => writeServiceAudit(entry),
           },
@@ -1140,9 +1147,14 @@ export function createPluginContext(
           `Plugin ${pluginId} called ctx.asUser without a user id`,
         );
       }
-      if (!declared.includes("users:impersonate")) {
-        throw capabilityRefused(pluginId, "users:impersonate");
-      }
+      // The grant, not just the manifest: a grant still waiting on a second
+      // admin, or one that was revoked, must stop this.
+      await assertCapability(
+        pluginId,
+        "users:impersonate",
+        declared,
+        "as_user",
+      );
       // Nothing runs as an account that is turned off or gone.
       const { createCurrentUserRepository } =
         await import("../database/repositories/factory.js");
